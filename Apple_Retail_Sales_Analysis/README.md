@@ -2,266 +2,176 @@
 
 ## Project Overview
 
-This project focuses on conducting an end-to-end retail sales and business intelligence analysis using Python, MySQL, and Tableau.
+This project explores retail sales performance, product demand, store-level activity, and warranty claims using **Python (Pandas), MySQL, and Tableau**. Data exploration, cleaning, transformation, and analysis will be performed **independently in Python and MySQL** using the same raw inputs. The outputs will then be compared for consistency before building interactive Tableau dashboards.
 
-The objective is to analyze retail sales performance, identify trends in product demand, evaluate store performance, and investigate warranty claim patterns.
+**Status:** In progress. All five source CSV files have been documented. Data preparation and analysis are planned.
 
-To demonstrate proficiency in multiple analytical technologies, data exploration, cleaning, transformation, and analysis will be performed independently using Python and MySQL.
+> **Dataset disclosure:** The [Apple Retail Sales Dataset on Kaggle](https://www.kaggle.com/datasets/amangarg08/apple-retail-sales-dataset) is **synthetically generated** for analytics practice. It is not actual Apple Inc. transaction data, and conclusions should not be presented as findings about Apple's real operations.
 
-Both workflows will address identical business questions, and their results will be compared to ensure consistency and accuracy.
+## Technologies
 
-The project will conclude with the development of interactive Tableau dashboards designed to communicate key performance indicators, business trends, and actionable insights.
+- **Python / Pandas:** Independent data profiling, cleaning, transformations, and analysis.
+- **MySQL:** Relational schema, import, cleaning, joins, aggregations, CTEs, and window functions.
+- **Tableau:** Interactive dashboards based on validated analytical outputs.
+- **GitHub:** Source code, reproducibility instructions, results, and documentation.
 
-## Dataset Information
+## Dataset Inventory
 
-**Dataset:** Apple Retail Sales Dataset
+The following descriptions are based on all five supplied CSV files. Row counts refer to the provided versions.
 
-**Source:** Kaggle
+| Source file | Rows | Columns | Grain (one row represents) | Primary identifier |
+|---|---:|---:|---|---|
+| `category.csv` | 10 | 2 | One product category | `category_id` |
+| `products.csv` | 89 | 5 | One product record | `Product_ID` |
+| `sales.csv` | 1,040,200 | 5 | One recorded sale | `sale_id` |
+| `stores.csv` | 75 | 4 | One store record | `Store_ID` |
+| `warranty.csv` | 30,000 | 4 | One warranty claim | `claim_id` |
 
-**Dataset Link:** https://www.kaggle.com/datasets/amangarg08/apple-retail-sales-dataset
+### 1. `category.csv` — Product Categories
 
-**Dataset Size:** Over 1 million records
+Contains 10 unique categories used to classify products.
 
-**Industry:** Retail and Consumer Electronics
+| Column | Suggested MySQL type | Meaning | Role |
+|---|---|---|---|
+| `category_id` | `VARCHAR(10)` | Category identifier, e.g., `CAT-1` | Primary key candidate |
+| `category_name` | `VARCHAR(100)` | Category label, e.g., `Laptop` | Attribute |
 
-The dataset contains simulated retail business data covering:
+**Categories:** Laptop, Audio, Tablet, Smartphone, Wearable, Streaming Device, Desktop, Subscription Service, Smart Speaker, Accessories.
 
-- Sales transactions
-- Product information
-- Retail store information
-- Geographic sales performance
-- Warranty claims
+### 2. `products.csv` — Product Catalog
 
-**Data Disclaimer:** This dataset is synthetically generated and does not represent actual Apple Inc. sales or warranty records. All findings will reflect the simulated dataset rather than Apple's actual business performance.
+Contains 89 product records across the 10 categories. Product names are not guaranteed unique; use `Product_ID` as the identifier.
 
----
+| Column | Suggested MySQL type | Meaning | Role |
+|---|---|---|---|
+| `Product_ID` | `VARCHAR(10)` | Product identifier, e.g., `P-1` | Primary key candidate |
+| `Product_Name` | `VARCHAR(150)` | Product name | Attribute |
+| `Category_ID` | `VARCHAR(10)` | Product's category identifier | Foreign key candidate → `category.category_id` |
+| `Launch_Date` | `DATE` | Recorded product launch date, formatted `YYYY-MM-DD` | Date attribute |
+| `Price` | `DECIMAL(10,2)` | Listed product price in the synthetic catalog | Numeric attribute |
 
-## Technologies Used
+**Interpretation note:** `Price` is a catalog value, not a verified transaction-level selling price. Any revenue calculation using `quantity × Price` will be labeled **estimated sales value**, subject to the assumption that the catalog price applied at the time of sale. The synthetic launch dates should also be checked for consistency with sales dates before using them in lifecycle analysis.
 
-- **Python (Pandas):** Data exploration, cleaning, transformation, and statistical analysis.
-- **MySQL:** Relational database management, data manipulation, and analytical querying.
-- **Tableau:** Interactive dashboard development and business intelligence reporting.
-- **GitHub:** Version control, project organization, and documentation.
+### 3. `sales.csv` — Sales Transactions
 
----
+Contains **1,040,200** distinct sale IDs. The recorded dates run from **2020-01-01 to 2024-11-12**, and quantities range from **1 to 10**. The source date strings use `DD-MM-YYYY` and must be parsed explicitly when importing into MySQL.
 
-## Business Objectives
+| Column | Suggested MySQL type | Meaning | Role |
+|---|---|---|---|
+| `sale_id` | `VARCHAR(20)` | Unique sale identifier, e.g., `YG-8782` | Primary key candidate |
+| `sale_date` | `DATE` | Date of sale, source format `DD-MM-YYYY` | Date attribute |
+| `store_id` | `VARCHAR(10)` | Store where the sale was recorded | Foreign key candidate → pending store table |
+| `product_id` | `VARCHAR(10)` | Product sold | Foreign key candidate → `products.Product_ID` |
+| `quantity` | `INT` | Number of units sold | Numeric measure |
 
-The primary objective is to evaluate retail business performance through several analytical areas.
+**Important:** `sales.csv` has no customer ID, discount, transaction price, or explicit revenue field. It supports units sold, transaction counts, and estimated sales value after joining to the product catalog. It does **not** support customer retention, customer segmentation, or verified actual revenue.
 
-### 1. Sales Performance Analysis
+### 4. `stores.csv` — Retail Store Directory
 
-Investigate overall sales performance and identify trends across products, stores, and geographic markets.
+Contains **75 store records** spanning **19 country labels** and **47 city labels**. Store IDs are unique, but store names are **not** unique, so joins must use `Store_ID` rather than `Store_Name`.
 
-**Business Questions:**
+| Column | Suggested MySQL type | Meaning | Role |
+|---|---|---|---|
+| `Store_ID` | `VARCHAR(10)` | Unique store identifier, e.g., `ST-1` | Primary key candidate |
+| `Store_Name` | `VARCHAR(150)` | Display name of the retail location | Attribute; not unique |
+| `City` | `VARCHAR(100)` | City assigned to the store | Geographic attribute |
+| `Country` | `VARCHAR(100)` | Country assigned to the store | Geographic attribute |
 
-1. How does total sales revenue change over time?
-2. Which products generate the highest revenue?
-3. Which product categories contribute the most to total sales?
-4. How does sales performance vary across retail locations?
-5. Which stores consistently outperform or underperform?
-6. Are there identifiable seasonal patterns in sales activity?
+**Use in analysis:** Join `stores.Store_ID` to `sales.store_id` to compare sales activity and estimated sales value by store, city, or country. The file does not contain store opening dates, employee counts, or operating costs.
 
-### 2. Product Performance Analysis
+### 5. `warranty.csv` — Warranty Claims
 
-Evaluate product demand and identify differences in sales performance across product categories.
+Contains **30,000 distinct warranty claims**, dated **2024-01-01 through 2024-11-12**. Each claim references a sale in `sales.csv`.
 
-**Business Questions:**
+| Column | Suggested MySQL type | Meaning | Role |
+|---|---|---|---|
+| `claim_id` | `VARCHAR(20)` | Unique warranty claim identifier, e.g., `CL-58750` | Primary key candidate |
+| `claim_date` | `DATE` | Date the warranty claim was recorded; source format `YYYY-MM-DD` | Date attribute |
+| `sale_id` | `VARCHAR(20)` | Identifier of the associated original sale | Foreign key candidate → `sales.sale_id` |
+| `repair_status` | `VARCHAR(30)` | Recorded outcome or processing state of the claim | Categorical attribute |
 
-1. Which products generate the greatest sales volume?
-2. How does product demand change over time?
-3. Which products contribute the largest percentage of total revenue?
-4. How does product performance differ across geographic regions?
-5. Which products demonstrate the greatest variability in sales?
+**Observed repair statuses:** `Completed`, `In Progress`, `Pending`, and `Rejected`.
 
-### 3. Geographic and Store Performance Analysis
+**Use in analysis:** Join claims to sales, then to products and stores, to calculate claims by product, category, store, and claim status. A claim rate can be defined as **claims ÷ sales records** over a clearly specified eligible cohort; this is not necessarily a per-unit product failure rate, because each sale record can contain multiple units.
 
-Examine differences in retail performance across stores and geographic markets.
+**Data-quality caution:** **2,687 claims have a `claim_date` earlier than their associated `sale_date`**. These records need investigation or exclusion from time-to-claim calculations. The data also does not include repair cost, resolution date, or warranty expiration date, so repair turnaround time and actual warranty eligibility cannot be established.
 
-**Business Questions:**
+## Relationships and Join Keys
 
-1. Which geographic markets generate the highest revenue?
-2. How does average transaction value differ across stores?
-3. Which stores experience the greatest sales growth?
-4. How does product demand vary by location?
-5. Which geographic markets demonstrate the most consistent sales performance?
+The five files form the following relational structure:
 
-### 4. Warranty Claims Analysis
+1. `category.category_id` **1 → many** `products.Category_ID`
+2. `products.Product_ID` **1 → many** `sales.product_id`
+3. `stores.Store_ID` **1 → many** `sales.store_id`
+4. `sales.sale_id` **1 → zero or one observed** `warranty.sale_id` in this supplied snapshot (the data model may allow multiple claims per sale in other datasets)
 
-Investigate warranty claim activity and identify patterns associated with products and retail locations.
+**Join paths:**
 
-**Business Questions:**
+- Product/category sales: `sales` → `products` → `category`
+- Geographic sales: `sales` → `stores`
+- Warranty analysis: `warranty` → `sales` → `products` / `category` / `stores`
 
-1. Which products experience the highest number of warranty claims?
-2. What percentage of eligible sales result in warranty claims?
-3. How do warranty claim rates differ across product categories?
-4. Are warranty claims concentrated in particular stores or regions?
-5. How does the time between purchase and warranty claim vary across products?
+**Initial integrity checks:** All five files have no blank cells and no fully duplicated rows. Each observed sales product ID and store ID matches its corresponding reference table; every product category ID matches a category; and all warranty sale IDs match a sale. Primary key candidates are unique within their files. These checks will be reproduced independently in MySQL and Python.
 
----
+## Business Questions
+
+### Sales and Time Trends
+
+- How do monthly and quarterly units sold change over time?
+- How does estimated sales value change month over month?
+- Which periods show the highest or lowest transaction activity?
+
+### Product and Category Performance
+
+- Which products and categories lead in units sold?
+- Which products and categories contribute most to estimated sales value?
+- How do category sales patterns vary over time?
+
+### Store and Geographic Performance
+
+- Which stores have the highest sales activity and estimated sales value?
+- How does performance differ across locations and regions?
+
+### Warranty Claims
+
+- Which products and stores have the most warranty claims?
+- How do claim-to-sale ratios and valid time-to-claim intervals vary by product or location?
+- How are claims distributed across `Completed`, `In Progress`, `Pending`, and `Rejected` statuses?
 
 ## Project Workflow
 
-### Phase 1: Data Acquisition and Exploration
+### Phase 1 — Data Acquisition and Exploration
 
-**Tools: Python and MySQL**
+Load the original CSVs independently into Pandas and MySQL. Profile row counts, unique keys, missing values, date ranges, numeric distributions, and join coverage.
 
-The project begins with importing the original datasets and examining their structure.
+### Phase 2 — Data Cleaning and Transformation
 
-Data exploration will be conducted independently using Python and MySQL.
+Independently standardize dates, validate identifiers, handle any quality issues, and construct equivalent analytical tables in Python and MySQL. Preserve raw inputs.
 
-Activities include:
+### Phase 3 — Data Analysis
 
-- Identifying dataset dimensions
-- Examining column names and data types
-- Identifying primary and foreign key relationships
-- Investigating missing values
-- Detecting duplicate records
-- Examining numerical distributions
-- Exploring date and time variables
-- Evaluating relationships between datasets
+Answer the same business questions using Pandas operations and MySQL queries, including joins, grouping, date calculations, CTEs, and window functions as appropriate.
 
-### Phase 2: Data Cleaning and Transformation
+### Phase 4 — Cross-Tool Validation
 
-**Tools: Python and MySQL**
+Compare row counts, join coverage, units sold, estimated sales value, and other calculated outputs. Document any differences and their resolution.
 
-Data preparation will be performed independently using both technologies.
+### Phase 5 — Tableau Dashboards
 
-Equivalent cleaning and transformation procedures will be implemented in each workflow.
+Develop interactive views for executive sales trends, product/category performance, store/geographic performance, and warranty activity, with documented assumptions and exclusions for anomalous warranty dates.
 
-Potential operations include:
+### Phase 6 — Documentation and Results
 
-- Handling missing values
-- Identifying and resolving duplicate records
-- Standardizing date and time formats
-- Correcting inconsistent data types
-- Standardizing categorical variables
-- Creating calculated columns
-- Joining related datasets
-- Preparing analytical tables
+Publish Python and SQL scripts, setup instructions, validation results, dashboard screenshots and links, and evidence-based business findings.
 
-Both workflows will begin with the original raw data.
+## Planned Deliverables
 
-### Phase 3: Data Analysis
+- Reproducible MySQL database setup and SQL analysis scripts
+- Independent Python/Pandas exploration, cleaning, and analysis scripts
+- Comparison of matching Python and MySQL analytical results
+- Interactive Tableau dashboard(s)
+- Final findings, limitations, and data dictionary updates
 
-**Tools: Python and MySQL**
+## Source
 
-The business questions established above will be investigated independently using Python and MySQL.
-
-Analytical techniques may include:
-
-- Aggregate calculations
-- Multi-table joins
-- Common Table Expressions (CTEs)
-- Window functions
-- Ranking functions
-- Conditional calculations
-- Time-series analysis
-- Month-over-month growth calculations
-- Rolling averages
-- Statistical summaries
-
-The objective is to demonstrate the ability to perform equivalent analytical operations using either technology.
-
-### Phase 4: Data Validation
-
-**Tools: Python and MySQL**
-
-Results from the independent Python and MySQL workflows will be compared to verify accuracy and consistency.
-
-Validation procedures will include:
-
-- Comparing record counts
-- Verifying aggregate totals
-- Comparing calculated metrics
-- Checking missing-value counts
-- Validating transformed datasets
-- Investigating discrepancies between analytical outputs
-
-### Phase 5: Tableau Dashboard Development
-
-**Tool: Tableau**
-
-Validated analytical results will be used to develop interactive business intelligence dashboards.
-
-The proposed dashboards include:
-
-**Dashboard 1: Executive Sales Overview**
-
-- Total revenue
-- Total sales transactions
-- Sales trends over time
-- Revenue by product category
-- Revenue by geographic market
-
-**Dashboard 2: Product Performance**
-
-- Best-selling products
-- Product revenue rankings
-- Product demand trends
-- Product category comparisons
-- Sales growth metrics
-
-**Dashboard 3: Store and Geographic Performance**
-
-- Revenue by store
-- Store performance rankings
-- Geographic sales distribution
-- Average transaction value
-- Store-level sales trends
-
-**Dashboard 4: Warranty Claims Analysis**
-
-- Total warranty claims
-- Warranty claim rates
-- Claims by product category
-- Claims by retail location
-- Time between purchase and warranty claim
-
-Dashboards will incorporate interactive filters and visualizations to support business performance monitoring.
-
-### Phase 6: Documentation and Reporting
-
-**Tool: GitHub**
-
-The completed project will include:
-
-- Python scripts
-- MySQL scripts
-- Data preparation documentation
-- Analytical results
-- Data validation results
-- Tableau dashboard screenshots
-- Interactive Tableau dashboard links
-- Key findings and business insights
-
----
-
-## Expected Project Outcomes
-
-Through this project, I aim to demonstrate:
-
-1. The ability to work with large relational datasets.
-2. Proficiency in independent data manipulation using Python and MySQL.
-3. Experience performing complex SQL queries and analytical calculations.
-4. The ability to conduct time-series and quantitative analysis.
-5. Strong data validation and quality assurance practices.
-6. The ability to identify meaningful business trends.
-7. Experience developing interactive Tableau dashboards.
-8. The ability to communicate analytical findings to business stakeholders.
-
----
-
-## Project Status
-
-**Status:** In Progress
-
-This README outlines the planned analytical workflow. Business findings, validation results, and Tableau dashboards will be added as the project progresses.
-
-## Data Source
-
-Aman Garg. *Apple Retail Sales Dataset*. Kaggle.
-
-https://www.kaggle.com/datasets/amangarg08/apple-retail-sales-dataset
-
-The dataset is synthetically generated for educational and analytical purposes and is not affiliated with Apple Inc.
+[Aman Garg, *Apple Retail Sales Dataset*, Kaggle](https://www.kaggle.com/datasets/amangarg08/apple-retail-sales-dataset). Synthetic educational dataset; not affiliated with Apple Inc.
